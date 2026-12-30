@@ -1,0 +1,17 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar_001\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+#. module: custom_erp_core
+msgid "Custom ERP Core"
+msgstr "النظام الأساسي المخصص لتخطيط موارد المؤسسة"
+
+#. module: custom_erp_core
+msgid "Core extensions for the Saudi ERP deployment"
+msgstr "إضافات أساسية لنشر نظام تخطيط موارد المؤسسة السعودي"
+
+#. module: custom_erp_core
+msgid "Starter custom ERP module with Arabic translation support."
+msgstr "وحدة مخصصة أولية لتخطيط موارد المؤسسة مع دعم الترجمة العربية."
