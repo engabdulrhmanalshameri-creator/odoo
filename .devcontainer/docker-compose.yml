@@ -1,0 +1,43 @@
+services:
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - ..:/workspaces/${localWorkspaceFolderBasename}:cached
+    command: sleep infinity
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: odoo
+      PGPASSWORD: odoo_codespaces_local_only
+      PGDATABASE: postgres
+    networks:
+      - odoo-codespaces
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo_codespaces_local_only
+      POSTGRES_DB: postgres
+    volumes:
+      - odoo-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - odoo-codespaces
+
+volumes:
+  odoo-postgres-data:
+
+networks:
+  odoo-codespaces:
+    driver: bridge

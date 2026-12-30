@@ -8,6 +8,8 @@ _build/
 !.github
 !.mailmap
 !.weblate.json
+!.devcontainer/
+!.devcontainer/**
 # compiled python files
 *.py[co]
 __pycache__/
