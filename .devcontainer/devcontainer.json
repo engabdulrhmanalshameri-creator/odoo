@@ -1,18 +1,25 @@
 {
   "name": "Odoo 20 Saudi ERP",
-  "dockerComposeFile": "docker-compose.yml",
-  "service": "workspace",
-  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/postgres:1": {
+      "version": "16"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "20"
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
   "forwardPorts": [8069],
   "portsAttributes": {
     "8069": {
       "label": "Odoo ERP (HTTPS)",
-      "onAutoForward": "openBrowserOnce"
+      "onAutoForward": "openBrowser"
     }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
   "postStartCommand": "bash .devcontainer/start-odoo.sh",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
-  "shutdownAction": "stopCompose"
+  "shutdownAction": "stopContainer"
 }

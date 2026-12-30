@@ -7,42 +7,71 @@ DB_NAME="odoo_sa_full"
 SECRETS_FILE="$ROOT/.odoo-codespaces-secrets"
 DATA_DIR="$ROOT/.odoo-data"
 
+# Native libraries required by Odoo's Python packages (lxml, Pillow, LDAP,
+# PostgreSQL bindings, and image/PDF support).
+sudo apt-get update
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  build-essential curl libatlas-base-dev libffi-dev libfreetype6-dev \
+  libfribidi-dev libharfbuzz-dev libjpeg-dev libldap2-dev liblcms2-dev \
+  libopenjp2-7-dev libpq-dev libsasl2-dev libssl-dev libtiff-dev \
+  libwebp-dev libxcb1-dev libxml2-dev libxslt1-dev libzip-dev zlib1g-dev
+
 python3 -m venv .venv
 # shellcheck disable=SC1091
 source .venv/bin/activate
 python -m pip install --upgrade pip wheel
 python -m pip install -r requirements.txt
+npm install --prefix "$ROOT/.npm-global" rtlcss
+export PATH="$ROOT/.npm-global/node_modules/.bin:$PATH"
 
-mkdir -p "$DATA_DIR"
+sudo service postgresql start
+for attempt in $(seq 1 30); do
+  if pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+done
+pg_isready -h 127.0.0.1 -p 5432
 
-DB_EXISTS="$(psql -XAt -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres \
+DB_EXISTS="$(sudo -u postgres psql -XAt -d postgres \
   -c "SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'")"
-
-if [[ ! -f "$SECRETS_FILE" && "$DB_EXISTS" != "1" ]]; then
-  umask 077
-  printf 'ODOO_MASTER_PASSWORD=%s\nODOO_ADMIN_PASSWORD=%s\n' \
-    "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > "$SECRETS_FILE"
-fi
-
 if [[ -f "$SECRETS_FILE" ]]; then
-  # This file is ignored by the repository's dotfile ignore rule.
   # shellcheck disable=SC1090
   source "$SECRETS_FILE"
-else
-  ODOO_MASTER_PASSWORD="$(openssl rand -hex 32)"
-  ODOO_ADMIN_PASSWORD=""
-  echo "WARNING: Existing database found but local credential file is missing; the admin password cannot be recovered from Odoo." >&2
 fi
 
-# Generate a Codespaces-only config at runtime; the root odoo.conf is gitignored.
+ODOO_MASTER_PASSWORD="${ODOO_MASTER_PASSWORD:-$(openssl rand -hex 32)}"
+ODOO_DB_PASSWORD="${ODOO_DB_PASSWORD:-$(openssl rand -hex 24)}"
+ODOO_ADMIN_PASSWORD="${ODOO_ADMIN_PASSWORD:-}"
+if [[ "$DB_EXISTS" != "1" && -z "$ODOO_ADMIN_PASSWORD" ]]; then
+  ODOO_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+fi
+if [[ "$DB_EXISTS" == "1" && ! -f "$SECRETS_FILE" ]]; then
+  echo "WARNING: Existing database found but local credentials file is missing; the Odoo admin password cannot be recovered from Odoo." >&2
+fi
+umask 077
+printf 'ODOO_MASTER_PASSWORD=%s\nODOO_ADMIN_PASSWORD=%s\nODOO_DB_PASSWORD=%s\n' \
+  "$ODOO_MASTER_PASSWORD" "$ODOO_ADMIN_PASSWORD" "$ODOO_DB_PASSWORD" \
+  > "$SECRETS_FILE"
+chmod 600 "$SECRETS_FILE"
+
+if sudo -u postgres psql -XAt -d postgres -c "SELECT 1 FROM pg_roles WHERE rolname = 'odoo'" | grep -qx 1; then
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -c \
+    "ALTER ROLE odoo WITH LOGIN SUPERUSER CREATEDB PASSWORD '${ODOO_DB_PASSWORD}'"
+else
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -c \
+    "CREATE ROLE odoo WITH LOGIN SUPERUSER CREATEDB PASSWORD '${ODOO_DB_PASSWORD}'"
+fi
+
+mkdir -p "$DATA_DIR"
 cat > "$ROOT/odoo.conf" <<EOF
 [options]
 admin_passwd = ${ODOO_MASTER_PASSWORD}
 addons_path = addons,custom_addons
-db_host = ${PGHOST}
-db_port = ${PGPORT}
-db_user = ${PGUSER}
-db_password = ${PGPASSWORD}
+db_host = 127.0.0.1
+db_port = 5432
+db_user = odoo
+db_password = ${ODOO_DB_PASSWORD}
 dbfilter = ^${DB_NAME}$
 list_db = False
 proxy_mode = True
@@ -56,13 +85,8 @@ data_dir = ${DATA_DIR}
 EOF
 
 if [[ "$DB_EXISTS" == "1" ]]; then
-  echo "Database ${DB_NAME} already exists; skipping database initialization and module installation."
+  echo "Database ${DB_NAME} already exists; skipping initialization and module installation."
   exit 0
-fi
-
-if [[ -z "$ODOO_ADMIN_PASSWORD" ]]; then
-  echo "ERROR: Admin password was not generated; refusing to initialize a database without credentials." >&2
-  exit 1
 fi
 
 ./odoo-bin db -c odoo.conf init "$DB_NAME" \

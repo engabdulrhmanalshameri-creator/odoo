@@ -3,11 +3,21 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+export PATH="$ROOT/.npm-global/node_modules/.bin:$PATH"
 
 if [[ ! -x "$ROOT/.venv/bin/python" || ! -f "$ROOT/odoo.conf" ]]; then
   echo "Odoo setup is incomplete. Rebuild the Codespace or run bash .devcontainer/setup.sh." >&2
   exit 1
 fi
+
+sudo service postgresql start
+for attempt in $(seq 1 30); do
+  if pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+done
+pg_isready -h 127.0.0.1 -p 5432
 
 if ! curl -fsS -o /dev/null http://127.0.0.1:8069/web/login 2>/dev/null; then
   # shellcheck disable=SC1091
@@ -18,7 +28,7 @@ if ! curl -fsS -o /dev/null http://127.0.0.1:8069/web/login 2>/dev/null; then
 fi
 
 # GitHub's documented devcontainer port attributes do not include visibility.
-# Set the Codespaces port explicitly via the supported gh command on each start.
+# Reapply public visibility via the supported GitHub CLI on each Codespace start.
 if [[ -n "${CODESPACE_NAME:-}" ]] && command -v gh >/dev/null 2>&1; then
   (
     for attempt in $(seq 1 24); do
